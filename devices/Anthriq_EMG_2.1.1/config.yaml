@@ -1,0 +1,65 @@
+# =============================================================================
+# Signal Quality Profile — Anthriq EMG 2.1.1 (pre-recorded CSV analysis)
+# =============================================================================
+#
+# Device: Anthriq EMG 2.1.1
+#   - Complete EEG+DAQ device
+#   - 24-bit ADC, up to 960 Hz sampling
+#   - ESP32 based broadcasting raw data over Wi-Fi. Needs specialized software to capture.
+#   - Here, data is pre-recorded and exported as CSV with labeled testing periods
+#
+# Quality assessment protocol:
+#   1. Calibration: first 180s of baseline data → 90 non-overlapping 2s windows
+#      → per-channel metric distributions frozen as reference
+#   2. Monitoring: subsequent data assessed in 20s chunks (10 windows each)
+#      → Stage 1: dead/saturated channels → immediate POOR
+#      → Stage 2: Mann-Whitney U test per channel vs frozen + rolling baselines
+#      → Verdicts: excellent / good / poor per metric per channel
+#
+# No signal_generator — black-box device, no probing
+# No acquisition adapter — data comes from pre-recorded CSV
+#
+# Usage:
+#   python run.py --csv data/session.csv       # Analyze labeled CSV
+#   python run.py --data data/kiosk_data       # Process kiosk directory
+#   python run.py --dry-run                    # Mock test (no CSV needed)
+
+# --- Device under test ---
+device:
+  name: "Anthriq EMG 2.1.1"
+  adc_resolution_bits: 24
+  sampling_rate: 960
+
+# --- Quality engine parameters ---
+engine:
+  sampling_rate: 960
+  n_channels: 8
+  window_size_sec: 2.0
+  calibration_duration_sec: 180.0     # 90 non-overlapping 2s windows
+  assessment_chunk_sec: 20.0          # 10 windows per assessment
+  rolling_history: 10                 # Recent baseline FIFO depth (assessments)
+  p_excellent: 0.10                   # MW-U p > 0.10 → excellent
+  p_good: 0.01                        # MW-U p <= 0.01 → poor
+  duration_sec: 60                    # Mock/dry-run data length
+
+# --- CSV data ---
+csv:
+  path: "data/session.csv"
+  label_column: "period"              # Column with period labels (baseline, rest_1, ...)
+  # channel_columns: null             # null = auto-detect all numeric columns
+
+# --- Quality checks ---
+checks:
+  - dead_channel
+  - amplitude_saturation
+  - baseline_drift
+  - powerline_noise
+  - signal_quality
+  - rms
+  - variance
+  - zero_crossing_rate
+  - autocorrelation
+
+check_config:
+  powerline_noise:
+    powerline_hz: 50.0                # Change to 60.0 if in a 60 Hz mains region

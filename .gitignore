@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+
+# Results (DVC-tracked, not git)
+devices/*/results/*
+!devices/*/results/.gitkeep
+
+# IDE
+.vscode/
+.idea/

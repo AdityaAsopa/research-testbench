@@ -1,0 +1,91 @@
+# =============================================================================
+# Full Characterization Config — Anthriq xSys via NI USB-6008 (960 Hz, 5 AI + 3 DI)
+# =============================================================================
+#
+# Device: Anthriq xSys EEG
+#   - Amplifier gain: 2000x (~66 dB)
+#   - Output range: +/-5V (after amplification)
+#   - Sampling rate: 960 Hz
+#   - 5 analog channels via NI USB-6008
+#   - 3 digital channels via NI USB-6008
+#   - Signal generator: QuantAsylum QA403 (REST API)
+#
+# Channel wiring (4-role model):
+#   ai0 (ground)     — shorted to GND via jumper wire
+#   ai1 (floating)   — left physically open (nothing connected)
+#   ai2 (signal)     — QA403 output -> EEG board signal input -> board analog out
+#   ai3 (board_idle) — connected to EEG board output, no external input
+#   ai4 (spare)      — available for secondary measurement
+#
+# IMPORTANT — Amplitude limits:
+#   Board gain is 2000x (66 dB). DAQ clips at +/-5V (~+14 dBV).
+#   Max safe QA403 input: +14 - 66 = -52 dBV.
+#   Sweep range below uses -110 to -55 dBV (safe margin).
+#
+# Usage:
+#   python run.py
+#   python run.py --output results/2026-02-23
+
+# --- Device under test ---
+device:
+  name: "Anthriq xSys (960 Hz)"
+  adc_resolution_bits: 12     # NI USB-6008 (12-bit differential mode)
+  gain_db: 66                 # 2000x amplifier = 20*log10(2000) ~ 66 dB
+  sampling_rate: 960          # Hz
+
+# --- Channel wiring (4-role model) ---
+channels:
+  ground: 0       # ai0 — shorted to GND
+  floating: 1     # ai1 — physically open
+  signal: 2       # ai2 — QA403 -> EEG board -> NI DAQ
+  board_idle: 3   # ai3 — board connected, no external input
+
+# --- Signal generator ---
+signal_generator:
+  type: qa403
+  base_url: "http://localhost:9402"
+
+# --- Acquisition source ---
+acquisition:
+  type: nidaq
+  duration_sec: 10
+  params:
+    device_name: "Dev1"              # Verify in NI MAX
+    ai_channels: ["ai0", "ai1", "ai2", "ai3", "ai4"]
+    di_channels: ["port0/line0", "port0/line1", "port0/line2"]
+    voltage_range: [-5.0, 5.0]
+    sampling_rate: 960
+    chunk_size_sec: 5.0
+
+# --- Tests to run ---
+tests:
+  # Step 1: Noise floor baseline (generator OFF)
+  - name: noise_floor
+    duration_sec: 30
+
+  # Step 2: SNR amplitude sweep at 50 Hz
+  # With 66 dB gain, -110 to -55 dBV input keeps output within +/-5V
+  - name: snr_amplitude_sweep
+    amplitude_range_dbv: [-110, -55]
+    amplitude_step_db: 5
+    frequency_hz: 50
+
+  # Step 3: SNR frequency sweep at -70 dBV (~mid-range after gain)
+  # Nyquist is 480 Hz; sweep up to 200 Hz
+  - name: snr_frequency_sweep
+    frequencies_hz: [1, 2, 5, 10, 20, 50, 100, 200]
+    amplitude_dbv: -70
+
+  # Step 4: CMRR at key frequencies
+  - name: cmrr
+    frequencies_hz: [10, 20, 50, 60, 100]
+    amplitude_dbv: -60
+
+  # Step 5: Multi-channel noise decomposition
+  - name: noise_separation
+    duration_sec: 30
+    line_freq: 50       # Change to 60 if in a 60 Hz mains region
+
+  # Step 6: Timing stability
+  - name: timing
+    duration_sec: 5

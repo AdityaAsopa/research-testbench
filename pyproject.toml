@@ -1,0 +1,19 @@
+[project]
+name = "testbench"
+version = "0.1.0"
+description = "Central device testing and characterization repo"
+requires-python = ">=3.10"
+dependencies = [
+    "pyexg>=0.31.0",
+    "pyexg-hardware-tools>=0.2.0",
+]
+
+[project.optional-dependencies]
+qa403 = ["requests"]
+nidaq = ["nidaqmx"]
+plotting = ["matplotlib"]
+all = [
+    "requests",
+    "nidaqmx",
+    "matplotlib",
+]

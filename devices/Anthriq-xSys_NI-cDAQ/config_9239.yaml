@@ -1,0 +1,113 @@
+# =============================================================================
+# Characterization Config — Anthriq xSys via NI cDAQ-9189 / NI 9239 (960 Hz)
+# =============================================================================
+#
+# Device: Anthriq xSys EEG
+#   - Amplifier gain: 2000x (~66 dB)
+#   - Output range: +/-5V (after amplification)
+#   - Sampling rate: 960 Hz
+#   - Signal generator: QuantAsylum QA403 (REST API)
+#
+# DAQ: NI cDAQ-9189 (Ethernet chassis, 8 slots)
+#   AI Module: NI 9239 in Slot 2 (Mod2)
+#     - 4 AI channels, +/-10V, 24-bit, 50 kS/s per channel
+#     - DC-coupled — recommended for EEG (preserves DC offsets)
+#   DIO Module: NI 9401 in Slot 3 (Mod3)
+#     - 8 bidirectional DIO, 5V TTL
+#
+#   NOTE: Verify chassis name and module slots in NI MAX.
+#         Update "cDAQ1", "Mod2", "Mod3" below if they differ.
+#
+# Channel mapping (NI 9239, Mod2):
+#   cDAQ1Mod2/ai0 (ground)     — shorted to GND via jumper wire
+#   cDAQ1Mod2/ai1 (floating)   — left physically open
+#   cDAQ1Mod2/ai2 (signal)     — QA403 -> xSys board -> NI DAQ
+#   cDAQ1Mod2/ai3 (board_idle) — xSys output, no external input
+#
+# DI channels (NI 9401, Mod3):
+#   cDAQ1Mod3/port0/line0, line1, line2
+#
+# IMPORTANT — cDAQ timing:
+#   The cDAQ-9189 has a single timing engine. Only AI can be hardware-timed.
+#   DI is software-polled and resampled to match the AI sample clock.
+#
+# IMPORTANT — Amplitude limits:
+#   Board gain is 2000x (66 dB). NI 9239 clips at +/-10V (+20 dBV).
+#   But xSys output is +/-5V, so effective clip is +14 dBV.
+#   Max safe QA403 input: +14 - 66 = -52 dBV.
+#   Sweep range below uses -110 to -55 dBV (safe margin).
+#
+# Usage:
+#   python run.py -c config_9239.yaml
+#   python run.py -c config_9239.yaml --dry-run
+
+# --- Device under test ---
+device:
+  name: "Anthriq xSys (960 Hz)"
+  adc_resolution_bits: 24     # NI 9239 (24-bit, DC-coupled)
+  gain_db: 66                 # 2000x amplifier = 20*log10(2000) ~ 66 dB
+  sampling_rate: 960          # Hz
+
+# --- Channel wiring (4-role model) ---
+channels:
+  ground: 0       # cDAQ1Mod2/ai0 — shorted to GND
+  floating: 1     # cDAQ1Mod2/ai1 — physically open
+  signal: 2       # cDAQ1Mod2/ai2 — QA403 -> xSys -> NI DAQ
+  board_idle: 3   # cDAQ1Mod2/ai3 — board connected, no external input
+
+# --- Signal generator ---
+signal_generator:
+  type: qa403
+  base_url: "http://localhost:9402"
+
+# --- Acquisition source ---
+acquisition:
+  type: nidaq
+  duration_sec: 10
+  params:
+    device_name: "cDAQ1"              # Chassis name in NI MAX — verify on your system
+    ai_channels:                      # NI 9239 (Mod2, DC-coupled, +/-10V, 24-bit)
+      - "cDAQ1Mod2/ai0"              # ground
+      - "cDAQ1Mod2/ai1"              # floating
+      - "cDAQ1Mod2/ai2"              # signal
+      - "cDAQ1Mod2/ai3"              # board_idle
+    di_channels:                      # NI 9401 (Mod3, TTL DIO)
+      - "cDAQ1Mod3/port0/line0"
+      - "cDAQ1Mod3/port0/line1"
+      - "cDAQ1Mod3/port0/line2"
+    voltage_range: [-5.0, 5.0]       # xSys output range (NI 9239 supports +/-10V)
+    sampling_rate: 960
+    chunk_size_sec: 5.0
+
+# --- Tests to run ---
+tests:
+  # Step 1: Noise floor baseline (generator OFF)
+  - name: noise_floor
+    duration_sec: 30
+
+  # Step 2: SNR amplitude sweep at 50 Hz
+  # With 66 dB gain, -110 to -55 dBV input keeps output within +/-5V
+  - name: snr_amplitude_sweep
+    amplitude_range_dbv: [-110, -55]
+    amplitude_step_db: 5
+    frequency_hz: 50
+
+  # Step 3: SNR frequency sweep at -70 dBV (~mid-range after gain)
+  # Nyquist is 480 Hz; sweep up to 200 Hz
+  - name: snr_frequency_sweep
+    frequencies_hz: [1, 2, 5, 10, 20, 50, 100, 200]
+    amplitude_dbv: -70
+
+  # Step 4: CMRR at key frequencies
+  - name: cmrr
+    frequencies_hz: [10, 20, 50, 60, 100]
+    amplitude_dbv: -60
+
+  # Step 5: Multi-channel noise decomposition
+  - name: noise_separation
+    duration_sec: 30
+    line_freq: 50       # Change to 60 if in a 60 Hz mains region
+
+  # Step 6: Timing stability
+  - name: timing
+    duration_sec: 5

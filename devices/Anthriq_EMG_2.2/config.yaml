@@ -1,0 +1,74 @@
+# =============================================================================
+# Signal Quality Profile — Anthriq EMG 2.2 (pre-recorded session data)
+# =============================================================================
+#
+# Device: Anthriq EMG 2.2 (RK-based EEG/EMG headset)
+#   - Complete wireless EEG/EMG device (no internal probing)
+#   - 960 Hz sampling, 24-bit ADC, 8 channels (typically 4 used for EMG)
+#   - Network-based: UDP discovery, HTTP API, WebSocket data
+#   - Data exported via kiosk_data directory or continuous CSV
+#
+# Data format (kiosk_data directory):
+#   kiosk_data/
+#     <user_id>/
+#       <session_id>/
+#         emg/
+#           continuous.csv        # columns: ch_0, ch_1, ch_2, ch_3, ...
+#         manifest.json           # session metadata
+#
+# Quality assessment protocol:
+#   1. Calibration: first 180s → 90 non-overlapping 2s windows
+#      → per-channel metric distributions frozen as reference
+#   2. Monitoring: 20s chunks → Stage 1 gate + Stage 2 MW-U per channel
+#      → two verdict tracks (vs_calibration, vs_recent)
+#
+# No signal_generator — black-box device, no probing
+# No acquisition adapter — data comes from pre-recorded files
+#
+# Usage:
+#   python run.py --data data/kiosk_data       # Process all sessions
+#   python run.py --csv data/continuous.csv    # Single CSV
+#   python run.py --dry-run                    # Mock test
+
+# --- Device under test ---
+device:
+  name: "Anthriq EMG 2.2"
+  adc_resolution_bits: 24
+  sampling_rate: 960
+
+# --- Quality engine parameters ---
+engine:
+  sampling_rate: 960
+  n_channels: 8
+  window_size_sec: 2.0
+  calibration_duration_sec: 180.0
+  assessment_chunk_sec: 20.0
+  rolling_history: 10
+  p_excellent: 0.10
+  p_good: 0.01
+  duration_sec: 60
+
+# --- CSV data ---
+csv:
+  path: "data/continuous.csv"
+  # No label_column — continuous recording, auto-calibrates on first 180s
+
+# --- Quality checks ---
+checks:
+  # Standard signal quality checks
+  - dead_channel
+  - amplitude_saturation
+  - baseline_drift
+  - powerline_noise
+  - signal_quality
+  - rms
+  - variance
+  - zero_crossing_rate
+  - autocorrelation
+  # EMG-specific checks
+  - emg_physiological
+  - emg_contamination
+
+check_config:
+  powerline_noise:
+    powerline_hz: 50.0

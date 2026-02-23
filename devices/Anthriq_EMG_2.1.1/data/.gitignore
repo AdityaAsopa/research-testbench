@@ -1,0 +1,5 @@
+# CSV data files are large — track with DVC or store externally
+*.csv
+*.npy
+*.h5
+!.gitkeep
